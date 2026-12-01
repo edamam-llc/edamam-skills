@@ -128,8 +128,8 @@ Portable plugins install **disabled**, so the `enable` step is required. The ski
 
 The skills talk to Edamam through an **MCP server** that needs a free Edamam Food Database API key —
 an **Application ID** and an **Application Key**, which you provide joined as `APP_ID:APP_KEY`. You
-provide this **once, in your own environment**, so the keys stay on your machine and never appear in
-a chat.
+enter them **once, when you set up your agent** (Claude Code asks for them in a secure prompt), and
+they're sent only to Edamam's MCP server — never paste them into a chat.
 
 ### 1. Get your Edamam credentials
 
@@ -148,7 +148,7 @@ Replace `<APP_ID>` and `<APP_KEY>` with your own codes. **Keep the colon (`:`) b
 
 #### Claude Code (plugin)
 
-You don't set any environment variables or edit any config. When you install and enable the
+You don't edit any config. When you install and enable the
 **edamam** plugin, Claude Code prompts you for your credentials in a secure dialog and stores them in
 your operating system's credential store — you won't re-enter them each session. Enter them as
 `APP_ID:APP_KEY` (your Application ID and Application Key joined by a colon). Type them into that
