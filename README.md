@@ -201,9 +201,6 @@ Add the server to `~/.kiro/settings/mcp.json` (create the file if it doesn't exi
 }
 ```
 
-Kiro can also read the key from an environment variable instead of the file — see
-[Kiro's MCP configuration docs](https://kiro.dev/docs/mcp/configuration/).
-
 #### Antigravity CLI
 
 Add the server to `~/.gemini/config/mcp_config.json`:
@@ -242,9 +239,6 @@ mcp_servers:
     headers:
       Authorization: "Bearer <APP_ID>:<APP_KEY>"
 ```
-
-Hermes can also resolve the key from `~/.hermes/.env` instead of the config file — see
-[Hermes's MCP docs](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp).
 
 > **Enter your codes in the secure prompt (or config), never in a chat.** The config files above
 > hold your key in plain text, so keep them private and out of version control. If you ever paste a
