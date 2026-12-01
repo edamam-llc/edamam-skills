@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "edamam",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Edamam food & nutrition skills. Barcode (UPC/EAN) nutrition lookup via the Edamam Food MCP (configured separately by the user).",
   "author": {
     "name": "Edamam",

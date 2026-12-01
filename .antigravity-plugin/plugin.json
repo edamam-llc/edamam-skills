@@ -1,0 +1,17 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "edamam",
+  "displayName": "Edamam",
+  "version": "0.1.1",
+  "description": "Edamam food & nutrition skills. Look up calories, macros, and full nutrition for packaged food by barcode (UPC/EAN) via the Edamam Food MCP.",
+  "logo": "logo.png",
+  "author": {
+    "name": "Edamam",
+    "url": "https://www.edamam.com"
+  },
+  "homepage": "https://github.com/edamam-llc/edamam-skills",
+  "repository": "https://github.com/edamam-llc/edamam-skills",
+  "license": "Apache-2.0",
+  "keywords": ["nutrition", "food", "barcode", "upc", "ean", "edamam"],
+  "suggestedPrompts": ["Look up this barcode: 049000042566"]
+}

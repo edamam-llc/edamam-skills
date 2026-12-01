@@ -2,11 +2,13 @@
 
 Portable **agent skills** for [Edamam](https://www.edamam.com)'s food & nutrition services, shipped
 as a monorepo. Skills follow the [Agent Skills open standard](https://agentskills.io), so the same
-top-level [`skills/`](skills/) library works across Claude Code, Gemini CLI, and other compatible
-agents. They fetch data through Edamam's hosted **MCP server**.
+top-level [`skills/`](skills/) library works across Claude Code, GitHub Copilot, Kiro, Antigravity,
+Gemini CLI, Hermes Agent, and other compatible agents. They fetch data through Edamam's hosted
+**MCP server**.
 
-Packaging is thin: the repo is simultaneously a Claude Code **plugin marketplace** and a Gemini CLI
-**extension**, both wrapping the one shared `skills/` folder.
+Packaging is thin: the repo is simultaneously a Claude Code **plugin marketplace**, an
+[Agent Plugins](https://agent-plugins.org) package, an Antigravity plugin, and a Gemini CLI
+**extension**, all wrapping the one shared `skills/` folder.
 
 ## Skills
 
@@ -18,6 +20,19 @@ Packaging is thin: the repo is simultaneously a Claude Code **plugin marketplace
 Lookups send the barcode digits and your Edamam API key to `https://mcp.edamam.com/mcp/food`; nutrition data comes back from there. 
 
 ## Install
+
+| Agent | What the install gives you | Edamam MCP |
+| --- | --- | --- |
+| [Claude Code](#claude-code--plugin-recommended) | skills + MCP | configured by the plugin; you enter your credentials in a secure prompt |
+| [GitHub Copilot (CLI & VS Code)](#github-copilot-cli--vs-code--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [Kiro](#kiro--power) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [Antigravity CLI](#antigravity-cli--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [Gemini CLI](#gemini-cli--extension) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [Hermes Agent](#hermes-agent--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+
+Only Claude Code lets a plugin prompt for and securely store an API key for its MCP server. On the
+other agents the plugin installs the skills, and you add the Edamam MCP to your own agent settings
+once.
 
 ### Claude Code — plugin (recommended)
 
@@ -50,17 +65,44 @@ The manual copy gives you the skill only — you'll configure the Edamam MCP sep
 
 </details>
 
+### GitHub Copilot (CLI & VS Code) — plugin
+
+Copilot installs this repo as an [Agent Plugins](https://agent-plugins.org) package (the root
+`plugin.json` plus the shared `skills/` folder).
+
+**Copilot CLI:**
+
+```
+copilot plugin install edamam-llc/edamam-skills
+```
+
+**VS Code:** run **Chat: Install Plugin from Source** from the Command Palette and enter
+`https://github.com/edamam-llc/edamam-skills`. VS Code also picks up plugins you've already
+installed with the Copilot CLI.
+
+### Kiro — power
+
+Kiro installs this repo as a **power** (Agent Plugins format). In the Kiro panel, open **Powers →
+Add Custom Power → Import power from a repository URL**, enter
+`https://github.com/edamam-llc/edamam-skills`, and click **Install**.
+
+### Antigravity CLI — plugin
+
+```
+agy plugin install https://github.com/edamam-llc/edamam-skills
+```
+
 ### Gemini CLI — extension
 
-Gemini CLI reads the same `skills/` folder natively (Agent Skills, stable since Gemini CLI v0.23.0),
-and this repo ships a `gemini-extension.json`. Install it as an extension:
+Gemini CLI reads the same `skills/` folder natively, and this repo ships a `gemini-extension.json`.
+Install it as an extension:
 
 ```
 gemini extensions install https://github.com/edamam-llc/edamam-skills
 ```
 
-The extension declares one credential setting (`EDAMAM_CREDENTIALS`, your `APP_ID:APP_KEY`); Gemini
-prompts for it on install and keeps it in its own secret storage.
+Gemini CLI was replaced by Antigravity CLI for unpaid-tier and Google One users in June 2026; if
+that's you, use [Antigravity](#antigravity-cli--plugin) instead.
 
 ### Hermes Agent — plugin
 
@@ -80,8 +122,7 @@ hermes plugins enable edamam
 ```
 
 Portable plugins install **disabled**, so the `enable` step is required. The skill then loads as
-`edamam:edamam-barcode-lookup`. Hermes does not carry credentials inside a plugin, so you configure
-the Edamam MCP separately — see [Setup](#setup-connect-edamam-one-time).
+`edamam:edamam-barcode-lookup`.
 
 ## Setup: connect Edamam (one-time)
 
@@ -96,9 +137,18 @@ a chat.
 2. In the **Applications** dashboard, create an application for the **Food Database API**.
 3. Copy the **Application ID** (short) and **Application Key** (long). Treat the key like a password.
 
-### 2. Provide the credentials
+### 2. Connect the Edamam MCP
 
-**Claude Code (plugin):** you don't set any environment variables. When you install and enable the
+Every agent uses the same server — name it `edamam-food`:
+
+- **URL:** `https://mcp.edamam.com/mcp/food`
+- **Header:** `Authorization: Bearer <APP_ID>:<APP_KEY>`
+
+Replace `<APP_ID>` and `<APP_KEY>` with your own codes. **Keep the colon (`:`) between them.**
+
+#### Claude Code (plugin)
+
+You don't set any environment variables or edit any config. When you install and enable the
 **edamam** plugin, Claude Code prompts you for your credentials in a secure dialog and stores them in
 your operating system's credential store — you won't re-enter them each session. Enter them as
 `APP_ID:APP_KEY` (your Application ID and Application Key joined by a colon). Type them into that
@@ -121,42 +171,102 @@ running both registers two `edamam-food` servers that shadow each other.
 
 </details>
 
-**Gemini CLI:** you already entered your `APP_ID:APP_KEY` when installing the extension (above). To
-change it, reinstall or edit the extension's settings.
+#### GitHub Copilot (CLI & VS Code)
 
-**Hermes Agent:** the plugin ships the skill only, so register the Edamam MCP in your own Hermes
-config. Add the server to `~/.hermes/config.yaml`:
+The Copilot CLI and VS Code's Copilot agent share one MCP configuration, so you only do this once:
+
+```bash
+copilot mcp add --transport http \
+  --header "Authorization: Bearer <APP_ID>:<APP_KEY>" \
+  edamam-food https://mcp.edamam.com/mcp/food
+```
+
+This writes the server to `~/.copilot/mcp-config.json`. In VS Code you can do the same with
+**MCP: Add Server** → **Copilot Global**.
+
+#### Kiro
+
+Add the server to `~/.kiro/settings/mcp.json` (create the file if it doesn't exist):
+
+```json
+{
+  "mcpServers": {
+    "edamam-food": {
+      "url": "https://mcp.edamam.com/mcp/food",
+      "headers": {
+        "Authorization": "Bearer <APP_ID>:<APP_KEY>"
+      }
+    }
+  }
+}
+```
+
+Kiro can also read the key from an environment variable instead of the file — see
+[Kiro's MCP configuration docs](https://kiro.dev/docs/mcp/configuration/).
+
+#### Antigravity CLI
+
+Add the server to `~/.gemini/config/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "edamam-food": {
+      "serverUrl": "https://mcp.edamam.com/mcp/food",
+      "headers": {
+        "Authorization": "Bearer <APP_ID>:<APP_KEY>"
+      }
+    }
+  }
+}
+```
+
+#### Gemini CLI
+
+```bash
+gemini mcp add --transport http --scope user \
+  --header "Authorization: Bearer <APP_ID>:<APP_KEY>" \
+  edamam-food https://mcp.edamam.com/mcp/food
+```
+
+This writes the server to `~/.gemini/settings.json`.
+
+#### Hermes Agent
+
+Add the server to `~/.hermes/config.yaml`:
 
 ```yaml
 mcp_servers:
   edamam-food:
     url: "https://mcp.edamam.com/mcp/food"
     headers:
-      Authorization: "Bearer ${EDAMAM_CREDENTIALS}"
+      Authorization: "Bearer <APP_ID>:<APP_KEY>"
 ```
 
-and put your key in `~/.hermes/.env` (Hermes resolves the `${EDAMAM_CREDENTIALS}` placeholder from
-there):
+Hermes can also resolve the key from `~/.hermes/.env` instead of the config file — see
+[Hermes's MCP docs](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp).
 
-```
-EDAMAM_CREDENTIALS=<APP_ID>:<APP_KEY>
-```
-
-**Keep the colon (`:`) between `<APP_ID>` and `<APP_KEY>`.** Restart Hermes, then run
-`hermes mcp list` to confirm `edamam-food` is connected.
-
-> **Enter your codes in the secure prompt (or config), never in a chat.** If you ever paste a key
-> into a chat, treat it as compromised and rotate it in the Edamam dashboard.
+> **Enter your codes in the secure prompt (or config), never in a chat.** The config files above
+> hold your key in plain text, so keep them private and out of version control. If you ever paste a
+> key into a chat, treat it as compromised and rotate it in the Edamam dashboard.
 
 ### 3. Confirm it's connected
 
-Fully restart your agent so it picks up the server.
+Fully restart your agent so it picks up the server, then check that `edamam-food` shows as
+**connected**:
 
-- **Claude Code:** run `/mcp` and confirm `edamam-food` shows as **connected**.
-- **Gemini CLI:** the `edamam-food` server should load on startup.
+| Agent | Check |
+| --- | --- |
+| Claude Code | `/mcp` |
+| GitHub Copilot CLI | `/mcp`, or `copilot mcp list` from your shell |
+| VS Code | Chat → **Open Customizations** → **MCP Servers** |
+| Kiro | the **MCP servers** tab in the Kiro panel |
+| Antigravity CLI | `/mcp` |
+| Gemini CLI | `/mcp`, or `gemini mcp list` from your shell |
+| Hermes Agent | `hermes mcp list` (after config changes, `/reload mcp` in a session) |
 
-If it errors, the most common cause is a typo in the codes or a missing colon between `<app_id>` and
-`<app_key>`. Re-check step 2.
+If it errors, the most common cause is a typo in the codes or a missing colon between `<APP_ID>` and
+`<APP_KEY>`. Re-check step 2.
 
 ## Use it
 
@@ -170,8 +280,22 @@ Once a skill is installed and the MCP is connected, there are two ways it runs:
 ## Contributing
 
 Skills live under `skills/<name>/SKILL.md` — the single source of truth, loaded directly by every
-platform. Add a skill by dropping a new `skills/<name>/` folder in; it ships with the `edamam` plugin
-and the Gemini extension automatically. Follow the existing `edamam-<capability>` naming convention.
+platform. Add a skill by dropping a new `skills/<name>/` folder in; it ships with every package
+automatically. Follow the existing `edamam-<capability>` naming convention.
+
+Each platform has its own small manifest; keep their `version` fields in sync:
+
+| File | Platform |
+| --- | --- |
+| `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.mcp.json` | Claude Code |
+| `plugin.json` | Agent Plugins (GitHub Copilot, Kiro, Hermes) |
+| `.antigravity-plugin/plugin.json` | Antigravity |
+| `gemini-extension.json` | Gemini CLI |
+
+**Only `.mcp.json` may configure the MCP server or reference credentials** (through Claude Code's
+`${user_config.*}`). Don't add MCP servers or credential references to the other manifests: the
+Claude plugin directory scans every file in this repo and rejects packages that read credentials
+from the user's machine.
 
 ## License
 

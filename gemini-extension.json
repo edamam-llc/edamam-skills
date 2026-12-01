@@ -1,21 +1,5 @@
 {
   "name": "edamam",
-  "version": "0.1.0",
-  "description": "Edamam food & nutrition skills, backed by the Edamam Food MCP. Currently includes barcode (UPC/EAN) nutrition lookup.",
-  "settings": [
-    {
-      "name": "Edamam API credentials",
-      "description": "Your Edamam Food Database API credentials as APP_ID:APP_KEY (the Application ID and Application Key joined by a colon).",
-      "envVar": "EDAMAM_CREDENTIALS",
-      "sensitive": true
-    }
-  ],
-  "mcpServers": {
-    "edamam-food": {
-      "httpUrl": "https://mcp.edamam.com/mcp/food",
-      "headers": {
-        "Authorization": "Bearer ${EDAMAM_CREDENTIALS}"
-      }
-    }
-  }
+  "version": "0.1.1",
+  "description": "Edamam food & nutrition skills. Barcode (UPC/EAN) nutrition lookup via the Edamam Food MCP (configured separately by the user)."
 }
