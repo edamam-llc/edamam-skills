@@ -121,10 +121,11 @@ jobs:
           HOME: /tmp/gemini-home
         run: |
           # Gemini asks whether to trust a local folder before installing from it. This home is
-          # throwaway, so switch folder trust off; `yes` answers the prompt if the setting is ignored.
+          # throwaway, so switch folder trust off, and answer that one prompt if the setting is
+          # ignored. Only a single "y": any other, unexpected prompt gets no answer and fails.
           mkdir -p "$HOME/.gemini"
           echo '{"security": {"folderTrust": {"enabled": false}}}' > "$HOME/.gemini/settings.json"
-          yes | gemini extensions install "$GITHUB_WORKSPACE" --consent
+          printf 'y\n' | gemini extensions install "$GITHUB_WORKSPACE" --consent
           out=$(gemini extensions list); echo "$out"; grep -q edamam <<<"$out"
           out=$(gemini skills list); echo "$out"; grep -q edamam-barcode-lookup <<<"$out"
       - name: README MCP setup
