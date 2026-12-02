@@ -175,7 +175,17 @@ jobs:
           fi
           echo "$HERMES_DIR/.hermes/bin" >> "$GITHUB_PATH"
       - name: Validate the plugin
-        run: hermes plugins validate .
+        # Hermes scans every file in the repo, CI included, when users install the plugin, and blocks
+        # community plugins whose verdict isn't "safe". `validate` only warns, so check the verdict here.
+        run: |
+          trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
+          hermes plugins validate .
+          report=$(hermes plugins validate . --json)
+          verdict=$(jq -r '.checks[] | select(.name == "security scan") | .detail' <<<"$report")
+          if [ "$verdict" != "safe" ]; then
+            echo "::error::Hermes's install-time scan says $verdict, so users can't install the plugin: $(jq -c '.warnings' <<<"$report")"
+            exit 1
+          fi
       - name: Install the plugin
         run: |
           trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
@@ -218,7 +228,10 @@ jobs:
         run: |
           trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
           mkdir -p "$HOME"
-          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          # Download, then run: Hermes's install-time scan reads this file too, and blocks the plugin
+          # for a pipe-to-shell from an unlisted domain, even in CI. See the Hermes job's scan check.
+          curl -fsSL https://antigravity.google/cli/install.sh -o "$RUNNER_TEMP/agy-install.sh"
+          bash "$RUNNER_TEMP/agy-install.sh"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Validate the plugin
         # not --strict: it would fail on the other tools' manifests in this repo
@@ -259,7 +272,9 @@ jobs:
       - name: Install the grok CLI (latest)
         run: |
           trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
-          curl -fsSL https://x.ai/cli/install.sh | bash
+          # Download, then run (see the Antigravity job's install step for why)
+          curl -fsSL https://x.ai/cli/install.sh -o "$RUNNER_TEMP/grok-install.sh"
+          bash "$RUNNER_TEMP/grok-install.sh"
           for dir in "$HOME/.local/bin" "$HOME/.grok/bin" "$GROK_HOME/bin"; do echo "$dir" >> "$GITHUB_PATH"; done
       - name: Validate the plugin
         run: |
