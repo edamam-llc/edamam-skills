@@ -249,41 +249,39 @@ jobs:
           grok --version </dev/null
           grok plugin validate . </dev/null
       - name: Install the plugin
-        # The install syntax isn't documented, so this step also reports what works.
+        # The README's terminal-app install is `grok plugin install edamam-llc/edamam-skills`,
+        # which asks the user to confirm; --trust answers that here. Annotations record what
+        # we learn, since job logs need a GitHub sign-in to read.
         run: |
-          echo "== grok plugin install --help"; grok plugin install --help </dev/null || true
-          echo "== grok plugin marketplace add --help"; grok plugin marketplace add --help </dev/null || true
           cd /tmp # away from this repo, so only the installed plugin is discovered
-
-          # 1. The README's terminal-app method: a plugin folder under the Grok home's plugins/
-          mkdir -p "$GROK_HOME/plugins"
-          cp -R "$GITHUB_WORKSPACE" "$GROK_HOME/plugins/edamam"
+          grok plugin install "$GITHUB_WORKSPACE" --trust </dev/null
           out=$(grok inspect --json </dev/null); echo "$out"
-          if grep -q edamam-barcode-lookup <<<"$out"; then
-            echo "::notice::Grok loads the skill from a plugin folder under its home (README method works)"
-          else
-            echo "::warning::Grok ignores a plugin folder under its home; the README's terminal-app install needs changing"
-            rm -rf "$GROK_HOME/plugins/edamam"
-            # 2. The install command: this repo as a marketplace, else the folder itself
-            if grok plugin marketplace add "$GITHUB_WORKSPACE" </dev/null && grok plugin install edamam@edamam </dev/null; then
-              echo "::notice::grok plugin marketplace add <repo> + grok plugin install edamam@edamam works"
-            else
-              grok plugin install "$GITHUB_WORKSPACE" </dev/null
-              echo "::notice::grok plugin install <folder> works"
-            fi
+          echo "::notice::After install: $(jq -c '[.plugins[] | select(.name == "edamam") | {enabled, provides}]' <<<"$out")"
+          if ! jq -e '.plugins[] | select(.name == "edamam") | .enabled' <<<"$out" >/dev/null; then
+            echo '::warning::The plugin installs disabled; the README needs "grok plugin enable edamam"'
+            grok plugin enable edamam </dev/null
+            out=$(grok inspect --json </dev/null); echo "$out"
           fi
-
           out=$(grok plugin list </dev/null); echo "$out"
-          out=$(grok inspect --json </dev/null); echo "$out"; grep -q edamam-barcode-lookup <<<"$out"
+          jq -e '[.skills[] | tostring] | any(test("edamam-barcode-lookup"))' <<<"$(grok inspect --json </dev/null)"
       - name: Report MCP servers the plugin brings along
         # Grok also reads Claude Code plugins. If it loads this plugin's .mcp.json, users get an
         # edamam-food server whose user_config credential Grok can't fill in.
         run: |
           cd /tmp
           out=$(grok mcp list --json </dev/null); echo "$out"
-          if grep -q edamam-food <<<"$out"; then
-            echo "::warning::Grok loaded edamam-food from the plugin's Claude config before any MCP setup"
+          servers=$(jq -c '[.mcpServers[] | select(tostring | test("edamam"))]' <<<"$(grok inspect --json </dev/null)")
+          if grep -q edamam <<<"$out$servers"; then
+            echo "::warning::Before any MCP setup, Grok loaded from the plugin: $servers"
           fi
+      - name: Why marketplace add rejects this repo (diagnostic)
+        # For the desktop app's GitHub import, which reads .cursor-plugin/marketplace.json
+        continue-on-error: true
+        run: |
+          cd /tmp
+          out=$(grok plugin marketplace add "$GITHUB_WORKSPACE" --debug </dev/null 2>&1) || true
+          echo "$out"
+          echo "::notice::marketplace add: $(tail -5 <<<"$out" | tr '\n' ' ' | cut -c1-900)"
       - name: README MCP setup
         run: |
           cd /tmp
