@@ -30,7 +30,6 @@ AGENT_PLUGINS_MANIFEST = "plugin.json"
 ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json"
 GEMINI_MANIFEST = "gemini-extension.json"
 GROK_MANIFEST = ".cursor-plugin/plugin.json"
-GROK_MARKETPLACE = ".cursor-plugin/marketplace.json"
 CODEX_MARKETPLACE = ".agents/plugins/marketplace.json"
 
 VERSIONED = [CLAUDE_MANIFEST, AGENT_PLUGINS_MANIFEST, ANTIGRAVITY_MANIFEST, GEMINI_MANIFEST, GROK_MANIFEST]
@@ -109,7 +108,7 @@ def check_skills_only(manifests):
     for path in SKILLS_ONLY_FILES:
         if Path(path).exists():
             problem(path, "MCP config is not allowed here: only the Claude plugin may configure the MCP server")
-    for path in [GROK_MARKETPLACE, CODEX_MARKETPLACE]:
+    for path in [CODEX_MARKETPLACE]:
         marketplace = load_json(path) if Path(path).exists() else {}
         for entry in (marketplace or {}).get("plugins", []):
             for key in ["mcpServers", "variables"]:

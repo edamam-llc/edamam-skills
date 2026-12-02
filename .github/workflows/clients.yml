@@ -259,15 +259,14 @@ jobs:
           out=$(agy mcp list </dev/null); echo "$out"; grep -q edamam-food <<<"$out"
 
   grok:
-    name: Grok Build CLI (trial)
+    name: Grok Build CLI
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true # unproven on runners: sign-in for plugin commands, plugin path layout
     env:
       GROK_HOME: /tmp/grok-home
     steps:
       - uses: actions/checkout@v7
-      - name: Install the grok CLI (latest)
+      - name: Install the grok CLI (latest; the installer has no version pinning)
         run: |
           trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
           # Download, then run (see the Antigravity job's install step for why)
@@ -281,86 +280,33 @@ jobs:
           grok plugin validate . </dev/null
       - name: Install the plugin
         # The README's terminal-app install is `grok plugin install edamam-llc/edamam-skills`,
-        # which asks the user to confirm; --trust answers that here. Annotations record what
-        # we learn, since job logs need a GitHub sign-in to read.
+        # which asks the user to confirm; --trust answers that here. It installs enabled.
         run: |
           trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
           cd /tmp # away from this repo, so only the installed plugin is discovered
           grok plugin install "$GITHUB_WORKSPACE" --trust </dev/null
           out=$(grok inspect --json </dev/null); echo "$out"
-          echo "::notice::After install: $(jq -c '[.plugins[] | select(.name == "edamam") | {enabled, provides}]' <<<"$out")"
-          if ! jq -e '.plugins[] | select(.name == "edamam") | .enabled' <<<"$out" >/dev/null; then
-            echo '::warning::The plugin installs disabled; the README needs "grok plugin enable edamam"'
-            grok plugin enable edamam </dev/null
-            out=$(grok inspect --json </dev/null); echo "$out"
-          fi
-          out=$(grok plugin list </dev/null); echo "$out"
-          jq -e '[.skills[] | tostring] | any(test("edamam-barcode-lookup"))' <<<"$(grok inspect --json </dev/null)"
-      - name: MCP servers the plugin brings along
-        # Grok also reads Claude Code plugins, so it loads this plugin's .mcp.json even with
-        # "mcpServers": {} in .cursor-plugin/plugin.json. Record what it does with the server and
-        # its user_config credential, which only Claude Code can fill in.
-        run: |
-          trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
-          cd /tmp
-          list=$(grok mcp list --json </dev/null); echo "$list"
-          echo "::notice::grok mcp list (plugin only): $(tr '\n' ' ' <<<"$list" | cut -c1-1500)"
-          servers=$(jq -c '[.mcpServers[] | select(.source.type == "plugin")]' <<<"$(grok inspect --json </dev/null)")
-          if [ "$servers" != "[]" ]; then
-            echo "::warning::Grok loaded MCP servers from the plugin: $servers"
-          fi
-          out=$(grok plugin details edamam </dev/null 2>&1) || true; echo "$out"
-          echo "::notice::grok plugin details: $(tr '\n' ' ' <<<"$out" | cut -c1-1500)"
-      - name: Which marketplace entry grok accepts (diagnostic)
-        # The desktop app's GitHub import reads .cursor-plugin/marketplace.json. grok rejects this
-        # repo's entry ("./", the repo root) but accepts the plugin from a subfolder. Try other ways
-        # of writing a root entry, each in its own copy of the repo under its own marketplace name.
-        continue-on-error: true
-        run: |
-          trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
-          cd /tmp
-          mkt=/tmp/subfolder-marketplace # known to work: the control
-          mkdir -p "$mkt/.cursor-plugin" "$mkt/plugins"
-          cp -R "$GITHUB_WORKSPACE" "$mkt/plugins/edamam"
-          jq '.name = "control" | .plugins[0].source = "./plugins/edamam"' "$GITHUB_WORKSPACE/.cursor-plugin/marketplace.json" \
-            > "$mkt/.cursor-plugin/marketplace.json"
-          git -C "$mkt" init -q && git -C "$mkt" add -A && git -C "$mkt" -c user.name=ci -c user.email=ci@example.com commit -qm test
-          out=$(grok plugin marketplace add "$mkt" </dev/null 2>&1) || true
-          echo "$out"
-          echo "::notice::marketplace add, control (subfolder): $(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
-          i=0
-          while IFS= read -r src; do
-            i=$((i + 1))
-            dir="/tmp/root-variant-$i"
-            cp -R "$GITHUB_WORKSPACE" "$dir"
-            jq --argjson src "$src" --arg name "variant-$i" '.name = $name | .plugins[0].source = $src' \
-              "$GITHUB_WORKSPACE/.cursor-plugin/marketplace.json" > "$dir/.cursor-plugin/marketplace.json"
-            git -C "$dir" add -A && git -C "$dir" -c user.name=ci -c user.email=ci@example.com commit -qm "variant $i"
-            out=$(grok plugin marketplace add "$dir" </dev/null 2>&1) || true
-            echo "== source $src"; echo "$out"
-            echo "::notice::marketplace add, source $src: $(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
-          done <<'VARIANTS'
-          "./"
-          "."
-          {"path": "."}
-          "https://github.com/edamam-llc/edamam-skills.git"
-          {"source": "github", "repo": "edamam-llc/edamam-skills"}
-          {"source": "url", "url": "https://github.com/edamam-llc/edamam-skills.git"}
-          VARIANTS
+          jq -e '.plugins[] | select(.name == "edamam") | .enabled' <<<"$out"
+          jq -e '[.skills[] | tostring] | any(test("edamam-barcode-lookup"))' <<<"$out"
       - name: README MCP setup
+        # Grok also reads Claude Code plugins, so the installed plugin brings an edamam-food server
+        # from .mcp.json whose user_config credential only Claude Code can fill in. The README's
+        # `grok mcp add edamam-food` replaces it: afterwards there must be exactly one edamam-food,
+        # from the user's config.
         run: |
           trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
           cd /tmp
           grok mcp add --transport http edamam-food "$MCP_URL" --header "Authorization: $FAKE_AUTH" </dev/null
           cat "$GROK_HOME/config.toml"
-          # does the user's edamam-food replace the plugin's, or sit next to it? `grok mcp list`
-          # shows only the user's servers, so ask `grok inspect`, which lists every source.
-          list=$(grok mcp list --json </dev/null); echo "$list"
-          servers=$(jq -c '[.mcpServers[] | select(.name | test("edamam")) | {name, source: .source.type, target}]' \
-            <<<"$(grok inspect --json </dev/null)")
-          echo "::notice::edamam MCP servers grok knows after the README setup: $servers"
           grep -qF "$MCP_URL" "$GROK_HOME/config.toml"
           grep -qF "$FAKE_AUTH" "$GROK_HOME/config.toml"
+          servers=$(jq -c '[.mcpServers[] | select(.name == "edamam-food") | {source: .source.type, target}]' \
+            <<<"$(grok inspect --json </dev/null)")
+          echo "edamam-food servers: $servers"
+          if [ "$servers" != "[{\"source\":\"configToml\",\"target\":\"$MCP_URL\"}]" ]; then
+            echo "::error::After the README setup grok should know one edamam-food, from the user's config: $servers"
+            exit 1
+          fi
 
   codex:
     name: OpenAI Codex CLI

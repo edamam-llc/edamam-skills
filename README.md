@@ -273,6 +273,9 @@ grok mcp add --transport http edamam-food https://mcp.edamam.com/mcp/food \
 
 This writes the server to `~/.grok/config.toml`.
 
+**Keep the name `edamam-food`** in both apps. Grok Build also reads this plugin's Claude Code
+config, which brings an `edamam-food` server Grok can't sign in to; yours replaces it by name.
+
 #### Antigravity CLI
 
 Add the server to `~/.gemini/config/mcp_config.json`:
@@ -358,7 +361,7 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.mcp.json` | Claude Code |
 | `plugin.json` | Agent Plugins (GitHub Copilot, OpenAI Codex & ChatGPT, Kiro, Hermes) |
 | `.agents/plugins/marketplace.json` | OpenAI Codex & ChatGPT marketplace |
-| `.cursor-plugin/plugin.json`, `.cursor-plugin/marketplace.json` | Grok Build (formerly Cursor) |
+| `.cursor-plugin/plugin.json` | Grok Build (formerly Cursor) |
 | `.antigravity-plugin/plugin.json` | Antigravity |
 | `gemini-extension.json` | Gemini CLI |
 
