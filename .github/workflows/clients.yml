@@ -1,0 +1,221 @@
+# Installs each supported client on the runner, installs this plugin from the
+# checkout into a throwaway home directory, checks the skill is found, and runs
+# the README's MCP setup with a fake key. No credentials or AI model calls.
+# Shell variables only: the packaging check rejects dollar-brace placeholders
+# in every tracked file, workflow expressions included.
+#
+# Pull requests and pushes use the pinned versions below. The weekly run uses
+# each client's latest release, to catch upstream changes before users do.
+#
+# Jobs marked continue-on-error haven't been proven on GitHub's runners yet.
+# Once a job passes reliably, remove its continue-on-error so it gates merges.
+#
+# Keep the commands and the fake MCP config in sync with the README.
+name: Client compatibility
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.311
+  COPILOT_CLI_VERSION: 1.0.119
+  GEMINI_CLI_VERSION: 0.72.0
+  HERMES_VERSION: v0.22.7
+  MCP_URL: https://mcp.edamam.com/mcp/food
+  FAKE_AUTH: "Bearer YOUR_APP_ID:YOUR_APP_KEY"
+
+jobs:
+  claude:
+    name: Claude Code
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Claude Code
+        run: |
+          version="$CLAUDE_CODE_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then version=latest; fi
+          npm install -g "@anthropic-ai/claude-code@$version"
+          claude --version
+      - name: Plugin directory checks
+        run: claude plugin validate . --profile directory --strict
+      - name: Install the plugin
+        env:
+          CLAUDE_CONFIG_DIR: /tmp/claude-home
+        run: |
+          claude plugin install edamam --marketplace "$GITHUB_WORKSPACE" --json </dev/null
+          claude plugin list --json | jq -e --arg url "$MCP_URL" \
+            '.[] | select(.id == "edamam@edamam") | .enabled and .mcpServers["edamam-food"].url == $url'
+          claude plugin details edamam@edamam | grep -E 'Skills \(1\) +edamam-barcode-lookup'
+      - name: Enter a credential the way the install prompt would
+        continue-on-error: true # sensitive values need an OS keyring, which runners may not have
+        env:
+          CLAUDE_CONFIG_DIR: /tmp/claude-home
+        run: |
+          jq -n --arg v "YOUR_APP_ID:YOUR_APP_KEY" '{EDAMAM_CREDENTIALS: $v}' \
+            | claude plugin configure edamam@edamam --values-stdin
+          claude plugin configure edamam@edamam --json
+
+  copilot:
+    name: GitHub Copilot CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Copilot CLI
+        run: |
+          version="$COPILOT_CLI_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then version=latest; fi
+          npm install -g "@github/copilot@$version"
+          copilot --version
+      - name: Install the plugin
+        env:
+          HOME: /tmp/copilot-home
+        run: |
+          mkdir -p "$HOME"
+          copilot plugin install "$GITHUB_WORKSPACE" </dev/null
+          out=$(copilot plugin list); echo "$out"; grep -q edamam <<<"$out"
+          test -n "$(find "$HOME/.copilot" -path '*/skills/edamam-barcode-lookup/SKILL.md')"
+      - name: README MCP setup
+        env:
+          HOME: /tmp/copilot-home
+        run: |
+          copilot mcp add --transport http --header "Authorization: $FAKE_AUTH" edamam-food "$MCP_URL" </dev/null
+          jq -e --arg url "$MCP_URL" --arg auth "$FAKE_AUTH" \
+            '.mcpServers["edamam-food"] | .url == $url and .headers.Authorization == $auth' \
+            "$HOME/.copilot/mcp-config.json"
+
+  gemini:
+    name: Gemini CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Gemini CLI
+        run: |
+          version="$GEMINI_CLI_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then version=latest; fi
+          npm install -g "@google/gemini-cli@$version"
+          gemini --version
+      - name: Install the extension
+        env:
+          HOME: /tmp/gemini-home
+        run: |
+          mkdir -p "$HOME"
+          gemini extensions install "$GITHUB_WORKSPACE" --consent </dev/null
+          out=$(gemini extensions list); echo "$out"; grep -q edamam <<<"$out"
+          out=$(gemini skills list); echo "$out"; grep -q edamam-barcode-lookup <<<"$out"
+      - name: README MCP setup
+        env:
+          HOME: /tmp/gemini-home
+        run: |
+          gemini mcp add --transport http --scope user --header "Authorization: $FAKE_AUTH" edamam-food "$MCP_URL" </dev/null
+          jq -e --arg url "$MCP_URL" --arg auth "$FAKE_AUTH" \
+            '.mcpServers["edamam-food"] | (.httpUrl // .url) == $url and .headers.Authorization == $auth' \
+            "$HOME/.gemini/settings.json"
+
+  hermes:
+    name: Hermes Agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HERMES_HOME: /tmp/hermes-home
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install Hermes Agent
+        run: |
+          version="$HERMES_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            # newest vX.Y.Z release tag; skips pre-releases (v1.2.0-rc1) and the
+            # older date-style tags (v2026.9.24), which would otherwise sort first
+            version=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/NousResearch/hermes-agent.git 'v*' \
+              | sed 's#.*refs/tags/##' | grep -E '^v[0-9]{1,3}\.[0-9]+\.[0-9]+$' | head -1)
+          fi
+          echo "Installing Hermes Agent $version"
+          uv tool install --python 3.14 "git+https://github.com/NousResearch/hermes-agent@$version"
+          mkdir -p "$HERMES_HOME"
+      - name: Validate the plugin
+        run: hermes plugins validate .
+      - name: Install the plugin
+        run: |
+          # pull request checkouts are detached; a branch makes the file:// clone get this commit
+          git checkout -B ci-under-test
+          hermes plugins install "file://$GITHUB_WORKSPACE" --enable </dev/null
+          hermes plugins list --user --json | jq -e '.[] | select(.name == "edamam") | .status == "enabled"'
+          hermes plugins doctor edamam --ci
+          # plugin skills register in a session (as edamam:<skill>), not in `hermes skills list`
+          "$(uv tool dir)/hermes-agent/bin/python" -c '
+          import sys
+          from hermes_cli.plugins import get_plugin_manager
+          manager = get_plugin_manager()
+          manager.discover_and_load()
+          skills = manager.list_plugin_skills("edamam")
+          print("edamam skills:", skills)
+          sys.exit(0 if "edamam-barcode-lookup" in skills else 1)
+          '
+      - name: README MCP setup
+        run: |
+          printf 'mcp_servers:\n  edamam-food:\n    url: "%s"\n    headers:\n      Authorization: "%s"\n' \
+            "$MCP_URL" "$FAKE_AUTH" >> "$HERMES_HOME/config.yaml"
+          out=$(hermes mcp list); echo "$out"; grep -q edamam-food <<<"$out"
+
+  antigravity:
+    name: Antigravity CLI (trial)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true # undocumented: sign-in, first-run setup and keyring behaviour on runners
+    env:
+      AGY_CLI_DISABLE_AUTO_UPDATE: "true"
+    steps:
+      - uses: actions/checkout@v4
+      # HOME is set per step (not per job) so actions/checkout keeps the runner's own home
+      - name: Install Antigravity CLI (latest; the installer has no version pinning)
+        env:
+          HOME: /tmp/antigravity-home
+        run: |
+          mkdir -p "$HOME"
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Validate the plugin
+        # not --strict: it would fail on the other tools' manifests in this repo
+        env:
+          HOME: /tmp/antigravity-home
+        run: |
+          agy --version </dev/null
+          agy plugin validate . </dev/null
+      - name: Install the plugin
+        env:
+          HOME: /tmp/antigravity-home
+        run: |
+          agy plugin install "$GITHUB_WORKSPACE" </dev/null
+          agy plugin list --json </dev/null | tee /dev/stderr | jq -e \
+            '[.[] | select(.name == "edamam") | .skills[]? | tostring] | any(test("edamam-barcode-lookup"))'
+      - name: README MCP setup
+        env:
+          HOME: /tmp/antigravity-home
+        run: |
+          mkdir -p "$HOME/.gemini/config"
+          jq -n --arg url "$MCP_URL" --arg auth "$FAKE_AUTH" \
+            '{mcpServers: {"edamam-food": {serverUrl: $url, headers: {Authorization: $auth}}}}' \
+            > "$HOME/.gemini/config/mcp_config.json"
+          out=$(agy mcp list </dev/null); echo "$out"; grep -q edamam-food <<<"$out"

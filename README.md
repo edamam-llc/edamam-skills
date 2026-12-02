@@ -291,10 +291,19 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 Claude plugin directory scans every file in this repo and rejects packages that read credentials
 from the user's machine.
 
-Every pull request runs [`.github/workflows/validate.yml`](.github/workflows/validate.yml), which
-enforces these rules. It's CI only and never ships to users: it downloads the official Agent
-Plugins and Antigravity manifest schemas, installs Claude Code and Hermes Agent on the GitHub
-runner, and runs their plugin validators. To run the main check locally:
+Two CI workflows run on every pull request, on `main`, and weekly. They're CI only and never ship
+to users, and they need no credentials:
+
+- [`validate.yml`](.github/workflows/validate.yml) enforces the rules above: it downloads the
+  official Agent Plugins and Antigravity manifest schemas, checks every manifest, keeps their
+  versions in sync, and requires a version bump when `skills/` or `.mcp.json` change.
+- [`clients.yml`](.github/workflows/clients.yml) installs Claude Code, GitHub Copilot CLI, Gemini
+  CLI, Hermes Agent and Antigravity CLI on the GitHub runner, installs this plugin into each one,
+  checks the skill is found, and runs this README's MCP setup with a fake key. Pull requests use
+  pinned versions; the weekly run uses each client's latest release. Kiro has no command-line
+  install, so check it by hand before a release.
+
+To run the packaging check locally:
 
 ```bash
 mkdir -p /tmp/schemas
