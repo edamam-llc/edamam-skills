@@ -370,28 +370,23 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 Claude plugin directory scans every file in this repo and rejects packages that read credentials
 from the user's machine.
 
-Two CI workflows run on every pull request, on `main`, and weekly. They're CI only and never ship
-to users, and they need no credentials:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request, on `main`, and
+weekly. It calls the reusable workflows in
+[edamam-skills-ci](https://github.com/edamam-llc/edamam-skills-ci), which keeps all CI scripts out of
+this repo: plugin directories and clients scan every file here, and some refuse or block scripts.
+They need no credentials:
 
-- [`validate.yml`](.github/workflows/validate.yml) enforces the rules above: it downloads the
-  official Agent Plugins and Antigravity manifest schemas, checks every manifest, keeps their
-  versions in sync, and requires a version bump when `skills/` or `.mcp.json` change.
-- [`clients.yml`](.github/workflows/clients.yml) installs Claude Code, GitHub Copilot CLI, OpenAI
-  Codex CLI, Gemini CLI, Hermes Agent, Antigravity CLI and Grok Build's `grok` CLI on the GitHub
-  runner, installs this plugin into each one,
+- **Packaging** enforces the rules above: every manifest is checked (against the official Agent
+  Plugins and Antigravity schemas where they exist), their versions stay in sync, and a change to
+  `skills/` or `.mcp.json` needs a version bump.
+- **Client compatibility** installs Claude Code, GitHub Copilot CLI, OpenAI Codex CLI, Gemini CLI,
+  Hermes Agent, Antigravity CLI and Grok Build's `grok` CLI, installs this plugin into each one,
   checks the skill is found, and runs this README's MCP setup with a fake key. Pull requests use
   pinned versions; the weekly run uses each client's latest release. Kiro has no command-line
   install, so check it by hand before a release.
 
-To run the packaging check locally:
-
-```bash
-mkdir -p /tmp/schemas
-curl -fsSL https://agent-plugins.org/schemas/1.0.0/plugin.schema.json -o /tmp/schemas/agent-plugins.schema.json
-curl -fsSL https://antigravity.google/schemas/v1/plugin.json -o /tmp/schemas/antigravity.schema.json
-pip install jsonschema
-python .github/scripts/check_packaging.py --schemas /tmp/schemas
-```
+To run the packaging check locally, see the
+[edamam-skills-ci README](https://github.com/edamam-llc/edamam-skills-ci#packagingyml).
 
 ## License
 
