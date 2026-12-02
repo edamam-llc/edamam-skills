@@ -219,3 +219,45 @@ jobs:
             '{mcpServers: {"edamam-food": {serverUrl: $url, headers: {Authorization: $auth}}}}' \
             > "$HOME/.gemini/config/mcp_config.json"
           out=$(agy mcp list </dev/null); echo "$out"; grep -q edamam-food <<<"$out"
+
+  grok:
+    name: Grok Build CLI (trial)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true # unproven on runners: sign-in for plugin commands, plugin path layout
+    env:
+      GROK_HOME: /tmp/grok-home
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the grok CLI (latest)
+        run: |
+          curl -fsSL https://x.ai/cli/install.sh | bash
+          for dir in "$HOME/.local/bin" "$HOME/.grok/bin" "$GROK_HOME/bin"; do echo "$dir" >> "$GITHUB_PATH"; done
+      - name: Validate the plugin
+        run: |
+          grok --version </dev/null
+          grok plugin validate . </dev/null
+      - name: Install the plugin
+        # the documented terminal-app install: a plugin folder under the Grok home's plugins/
+        run: |
+          mkdir -p "$GROK_HOME/plugins"
+          cp -R "$GITHUB_WORKSPACE" "$GROK_HOME/plugins/edamam"
+          cd /tmp # away from this repo, so only the installed plugin is discovered
+          out=$(grok plugin list </dev/null); echo "$out"; grep -q edamam <<<"$out"
+          out=$(grok inspect --json </dev/null); echo "$out"; grep -q edamam-barcode-lookup <<<"$out"
+      - name: Report MCP servers the plugin brings along
+        # Grok also reads Claude Code plugins. If it loads this plugin's .mcp.json, users get an
+        # edamam-food server whose user_config credential Grok can't fill in.
+        run: |
+          cd /tmp
+          out=$(grok mcp list --json </dev/null); echo "$out"
+          if grep -q edamam-food <<<"$out"; then
+            echo "::warning::Grok loaded edamam-food from the plugin's Claude config before any MCP setup"
+          fi
+      - name: README MCP setup
+        run: |
+          cd /tmp
+          grok mcp add --transport http edamam-food "$MCP_URL" --header "Authorization: $FAKE_AUTH" </dev/null
+          cat "$GROK_HOME/config.toml"
+          grep -qF "$MCP_URL" "$GROK_HOME/config.toml"
+          grep -qF "$FAKE_AUTH" "$GROK_HOME/config.toml"

@@ -29,8 +29,10 @@ CLAUDE_MCP = ".mcp.json"
 AGENT_PLUGINS_MANIFEST = "plugin.json"
 ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json"
 GEMINI_MANIFEST = "gemini-extension.json"
+GROK_MANIFEST = ".cursor-plugin/plugin.json"
+GROK_MARKETPLACE = ".cursor-plugin/marketplace.json"
 
-VERSIONED = [CLAUDE_MANIFEST, AGENT_PLUGINS_MANIFEST, ANTIGRAVITY_MANIFEST, GEMINI_MANIFEST]
+VERSIONED = [CLAUDE_MANIFEST, AGENT_PLUGINS_MANIFEST, ANTIGRAVITY_MANIFEST, GEMINI_MANIFEST, GROK_MANIFEST]
 
 # Claude Code and Codex only refresh an installed plugin when its version
 # changes, so a change to anything here needs a version bump to reach users.
@@ -42,8 +44,9 @@ SKILLS_ONLY = {
     AGENT_PLUGINS_MANIFEST: ["mcpServers"],
     ANTIGRAVITY_MANIFEST: ["mcpServers"],
     GEMINI_MANIFEST: ["mcpServers", "settings"],
+    GROK_MANIFEST: ["mcpServers", "variables"],
 }
-SKILLS_ONLY_FILES = ["mcp.json", "mcp_config.json", ".antigravity-plugin/mcp_config.json"]
+SKILLS_ONLY_FILES = ["mcp.json", "mcp_config.json", ".antigravity-plugin/mcp_config.json", ".cursor-plugin/mcp.json"]
 
 # A dollar-brace placeholder is how a config reads a value from the user's
 # machine. Claude's user_config references (and its built-in plugin variables)
@@ -105,6 +108,12 @@ def check_skills_only(manifests):
     for path in SKILLS_ONLY_FILES:
         if Path(path).exists():
             problem(path, "MCP config is not allowed here: only the Claude plugin may configure the MCP server")
+    marketplace = load_json(GROK_MARKETPLACE) if Path(GROK_MARKETPLACE).exists() else {}
+    for entry in (marketplace or {}).get("plugins", []):
+        for key in ["mcpServers", "variables"]:
+            if key in entry:
+                problem(GROK_MARKETPLACE, f'plugin "{entry.get("name")}": "{key}" is not allowed: '
+                        "only the Claude plugin may configure the MCP server")
 
 
 def check_claude_credentials(manifests):

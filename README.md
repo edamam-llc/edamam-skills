@@ -2,13 +2,13 @@
 
 Portable **agent skills** for [Edamam](https://www.edamam.com)'s food & nutrition services, shipped
 as a monorepo. Skills follow the [Agent Skills open standard](https://agentskills.io), so the same
-top-level [`skills/`](skills/) library works across Claude Code, GitHub Copilot, Kiro, Antigravity,
-Gemini CLI, Hermes Agent, and other compatible agents. They fetch data through Edamam's hosted
-**MCP server**.
+top-level [`skills/`](skills/) library works across Claude Code, GitHub Copilot, Kiro, Grok Build
+(formerly Cursor), Antigravity, Gemini CLI, Hermes Agent, and other compatible agents. They fetch
+data through Edamam's hosted **MCP server**.
 
 Packaging is thin: the repo is simultaneously a Claude Code **plugin marketplace**, an
-[Agent Plugins](https://agent-plugins.org) package, an Antigravity plugin, and a Gemini CLI
-**extension**, all wrapping the one shared `skills/` folder.
+[Agent Plugins](https://agent-plugins.org) package, a Grok Build plugin, an Antigravity plugin, and
+a Gemini CLI **extension**, all wrapping the one shared `skills/` folder.
 
 ## Skills
 
@@ -26,6 +26,7 @@ Lookups send the barcode digits and your Edamam API key to `https://mcp.edamam.c
 | [Claude Code](#claude-code--plugin-recommended) | skills + MCP | configured by the plugin; you enter your credentials in a secure prompt |
 | [GitHub Copilot (CLI & VS Code)](#github-copilot-cli--vs-code--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Kiro](#kiro--power) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [Grok Build (formerly Cursor)](#grok-build-formerly-cursor--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Antigravity CLI](#antigravity-cli--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Gemini CLI](#gemini-cli--extension) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Hermes Agent](#hermes-agent--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
@@ -85,6 +86,21 @@ installed with the Copilot CLI.
 Kiro installs this repo as a **power** (Agent Plugins format). In the Kiro panel, open **Powers →
 Add Custom Power → Import power from a repository URL**, enter
 `https://github.com/edamam-llc/edamam-skills`, and click **Install**.
+
+### Grok Build (formerly Cursor) — plugin
+
+Grok Build installs this repo as a Grok Build plugin (`.cursor-plugin/`).
+
+**Desktop app:** open **Customize** in the sidebar, choose **From GitHub Repository**, and enter
+`https://github.com/edamam-llc/edamam-skills`.
+
+**Terminal app (`grok`):** it loads plugins from `~/.grok/plugins/`:
+
+```bash
+git clone https://github.com/edamam-llc/edamam-skills ~/.grok/plugins/edamam
+```
+
+To update it later, run `git -C ~/.grok/plugins/edamam pull`.
 
 ### Antigravity CLI — plugin
 
@@ -201,6 +217,32 @@ Add the server to `~/.kiro/settings/mcp.json` (create the file if it doesn't exi
 }
 ```
 
+#### Grok Build (formerly Cursor)
+
+**Desktop app:** add the server to `~/.cursor/mcp.json` (create the file if it doesn't exist):
+
+```json
+{
+  "mcpServers": {
+    "edamam-food": {
+      "url": "https://mcp.edamam.com/mcp/food",
+      "headers": {
+        "Authorization": "Bearer <APP_ID>:<APP_KEY>"
+      }
+    }
+  }
+}
+```
+
+**Terminal app (`grok`):**
+
+```bash
+grok mcp add --transport http edamam-food https://mcp.edamam.com/mcp/food \
+  --header "Authorization: Bearer <APP_ID>:<APP_KEY>"
+```
+
+This writes the server to `~/.grok/config.toml`.
+
 #### Antigravity CLI
 
 Add the server to `~/.gemini/config/mcp_config.json`:
@@ -255,6 +297,7 @@ Fully restart your agent so it picks up the server, then check that `edamam-food
 | GitHub Copilot CLI | `/mcp`, or `copilot mcp list` from your shell |
 | VS Code | Chat → **Open Customizations** → **MCP Servers** |
 | Kiro | the **MCP servers** tab in the Kiro panel |
+| Grok Build (terminal app) | `/mcps`, or `grok mcp list` from your shell |
 | Antigravity CLI | `/mcp` |
 | Gemini CLI | `/mcp`, or `gemini mcp list` from your shell |
 | Hermes Agent | `hermes mcp list` (after config changes, `/reload mcp` in a session) |
@@ -283,6 +326,7 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 | --- | --- |
 | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.mcp.json` | Claude Code |
 | `plugin.json` | Agent Plugins (GitHub Copilot, Kiro, Hermes) |
+| `.cursor-plugin/plugin.json`, `.cursor-plugin/marketplace.json` | Grok Build (formerly Cursor) |
 | `.antigravity-plugin/plugin.json` | Antigravity |
 | `gemini-extension.json` | Gemini CLI |
 
@@ -298,7 +342,8 @@ to users, and they need no credentials:
   official Agent Plugins and Antigravity manifest schemas, checks every manifest, keeps their
   versions in sync, and requires a version bump when `skills/` or `.mcp.json` change.
 - [`clients.yml`](.github/workflows/clients.yml) installs Claude Code, GitHub Copilot CLI, Gemini
-  CLI, Hermes Agent and Antigravity CLI on the GitHub runner, installs this plugin into each one,
+  CLI, Hermes Agent, Antigravity CLI and Grok Build's `grok` CLI on the GitHub runner, installs this
+  plugin into each one,
   checks the skill is found, and runs this README's MCP setup with a fake key. Pull requests use
   pinned versions; the weekly run uses each client's latest release. Kiro has no command-line
   install, so check it by hand before a release.

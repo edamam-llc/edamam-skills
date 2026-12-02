@@ -1,0 +1,16 @@
+{
+  "name": "edamam",
+  "owner": {
+    "name": "Edamam"
+  },
+  "metadata": {
+    "description": "Edamam food & nutrition skills, backed by the Edamam Food MCP."
+  },
+  "plugins": [
+    {
+      "name": "edamam",
+      "source": "./",
+      "description": "Edamam food & nutrition skills. Barcode (UPC/EAN) nutrition lookup via the Edamam Food MCP (configured separately by the user)."
+    }
+  ]
+}
