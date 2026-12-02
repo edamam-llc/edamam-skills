@@ -104,9 +104,7 @@ def check_skills_only(manifests):
     for path, keys in SKILLS_ONLY.items():
         data = manifests.get(path) or {}
         for key in keys:
-            # An empty value is allowed: Grok needs "mcpServers": {} to stop it loading the
-            # Claude plugin's .mcp.json, whose credential only Claude Code can fill in.
-            if data.get(key):
+            if key in data:
                 problem(path, f'"{key}" is not allowed: only the Claude plugin may configure the MCP server')
     for path in SKILLS_ONLY_FILES:
         if Path(path).exists():

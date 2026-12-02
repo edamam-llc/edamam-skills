@@ -11,6 +11,5 @@
   "repository": "https://github.com/edamam-llc/edamam-skills",
   "license": "Apache-2.0",
   "keywords": ["nutrition", "food", "barcode", "upc", "ean", "edamam"],
-  "logo": "logo.png",
-  "mcpServers": {}
+  "logo": "logo.png"
 }
