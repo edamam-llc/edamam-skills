@@ -266,24 +266,37 @@ jobs:
           fi
           out=$(grok plugin list </dev/null); echo "$out"
           jq -e '[.skills[] | tostring] | any(test("edamam-barcode-lookup"))' <<<"$(grok inspect --json </dev/null)"
-      - name: Report MCP servers the plugin brings along
-        # Grok also reads Claude Code plugins. If it loads this plugin's .mcp.json, users get an
-        # edamam-food server whose user_config credential Grok can't fill in.
+      - name: The plugin brings no MCP server
+        # Grok also reads Claude Code plugins. Without "mcpServers": {} in .cursor-plugin/plugin.json
+        # it loads this plugin's .mcp.json, giving users an edamam-food server whose user_config
+        # credential Grok can't fill in.
         run: |
           cd /tmp
-          out=$(grok mcp list --json </dev/null); echo "$out"
-          servers=$(jq -c '[.mcpServers[] | select(tostring | test("edamam"))]' <<<"$(grok inspect --json </dev/null)")
-          if grep -q edamam <<<"$out$servers"; then
-            echo "::warning::Before any MCP setup, Grok loaded from the plugin: $servers"
+          grok mcp list --json </dev/null
+          servers=$(jq -c '[.mcpServers[] | select(.source.type == "plugin")]' <<<"$(grok inspect --json </dev/null)")
+          echo "MCP servers from plugins: $servers"
+          if [ "$servers" != "[]" ]; then
+            echo "::error::Grok loaded MCP servers from the plugin: $servers"
+            exit 1
           fi
       - name: Why marketplace add rejects this repo (diagnostic)
-        # For the desktop app's GitHub import, which reads .cursor-plugin/marketplace.json
+        # The desktop app's GitHub import reads .cursor-plugin/marketplace.json. This repo's entry
+        # points at the repo root; check whether a plugin in a subfolder is accepted instead.
         continue-on-error: true
         run: |
           cd /tmp
-          out=$(grok plugin marketplace add "$GITHUB_WORKSPACE" --debug </dev/null 2>&1) || true
+          out=$(grok plugin marketplace add "$GITHUB_WORKSPACE" </dev/null 2>&1) || true
           echo "$out"
-          echo "::notice::marketplace add: $(tail -5 <<<"$out" | tr '\n' ' ' | cut -c1-900)"
+          echo "::notice::marketplace add (root entry): $(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-500)"
+          mkt=/tmp/subfolder-marketplace
+          mkdir -p "$mkt/.cursor-plugin" "$mkt/plugins"
+          cp -R "$GITHUB_WORKSPACE" "$mkt/plugins/edamam"
+          jq '.plugins[0].source = "./plugins/edamam"' "$GITHUB_WORKSPACE/.cursor-plugin/marketplace.json" \
+            > "$mkt/.cursor-plugin/marketplace.json"
+          git -C "$mkt" init -q && git -C "$mkt" add -A && git -C "$mkt" -c user.name=ci -c user.email=ci@example.com commit -qm test
+          out=$(grok plugin marketplace add "$mkt" </dev/null 2>&1) || true
+          echo "$out"
+          echo "::notice::marketplace add (subfolder entry): $(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-500)"
       - name: README MCP setup
         run: |
           cd /tmp

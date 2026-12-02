@@ -112,11 +112,10 @@ Grok Build installs this repo as a Grok Build plugin (`.cursor-plugin/`).
 **Desktop app:** open **Customize** in the sidebar, choose **From GitHub Repository**, and enter
 `https://github.com/edamam-llc/edamam-skills`.
 
-**Terminal app (`grok`):** install the plugin (confirm when asked to trust it), then enable it:
+**Terminal app (`grok`):** install the plugin, and confirm when asked to trust it:
 
 ```bash
 grok plugin install edamam-llc/edamam-skills
-grok plugin enable edamam
 ```
 
 ### Antigravity CLI — plugin
