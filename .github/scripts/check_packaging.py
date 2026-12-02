@@ -2,11 +2,14 @@
 
 Run from the repo root:
 
-    python .github/scripts/check_packaging.py --schemas <dir>
+    python .github/scripts/check_packaging.py --schemas <dir> [--base <git-ref>]
 
 <dir> holds the official manifest schemas, downloaded by the CI workflow:
   agent-plugins.schema.json  (https://agent-plugins.org/schemas/1.0.0/plugin.schema.json)
   antigravity.schema.json    (https://antigravity.google/schemas/v1/plugin.json)
+
+With --base (the pull request's target branch), changes to what ships to users
+must come with a higher version.
 
 Exits non-zero and lists every problem found.
 """
@@ -28,6 +31,10 @@ ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json"
 GEMINI_MANIFEST = "gemini-extension.json"
 
 VERSIONED = [CLAUDE_MANIFEST, AGENT_PLUGINS_MANIFEST, ANTIGRAVITY_MANIFEST, GEMINI_MANIFEST]
+
+# Claude Code and Codex only refresh an installed plugin when its version
+# changes, so a change to anything here needs a version bump to reach users.
+SHIPPED_PREFIXES = ("skills/", CLAUDE_MCP)
 
 # Only the Claude plugin may wire the Edamam MCP and its credential, through a
 # sensitive userConfig option. Every other manifest ships skills only.
@@ -124,6 +131,29 @@ def check_placeholders():
                         "only user_config references in .mcp.json are accepted by the Claude plugin directory")
 
 
+def parse_version(version):
+    return tuple(int(part) for part in re.match(r"(\d+)\.(\d+)\.(\d+)", version or "0.0.0").groups())
+
+
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+
+
+def check_version_bump(manifests, base):
+    changed = git("diff", "--name-only", f"{base}...HEAD").split()
+    shipped = [path for path in changed if path.startswith(SHIPPED_PREFIXES)]
+    if not shipped:
+        return
+    try:
+        base_version = json.loads(git("show", f"{base}:{CLAUDE_MANIFEST}"))["version"]
+    except (subprocess.CalledProcessError, json.JSONDecodeError, KeyError):
+        return  # no versioned manifest on the base branch yet
+    version = (manifests.get(CLAUDE_MANIFEST) or {}).get("version")
+    if parse_version(version) <= parse_version(base_version):
+        problem(CLAUDE_MANIFEST, f"version {version} must be higher than {base_version} on {base}, "
+                f"because these changed: {', '.join(shipped)}")
+
+
 def check_skills():
     for skill in sorted(Path("skills").glob("*/SKILL.md")):
         front = re.match(r"---\n(.*?)\n---\n", skill.read_text(), re.S)
@@ -137,6 +167,7 @@ def check_skills():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--schemas", type=Path, required=True)
+    parser.add_argument("--base", help="git ref of the pull request's target branch")
     args = parser.parse_args()
 
     manifests = {path: load_json(path) for path in VERSIONED}
@@ -146,6 +177,8 @@ def main():
     check_claude_credentials(manifests)
     check_placeholders()
     check_skills()
+    if args.base:
+        check_version_bump(manifests, args.base)
 
     annotate = os.environ.get("GITHUB_ACTIONS") == "true"
     for line in problems:
