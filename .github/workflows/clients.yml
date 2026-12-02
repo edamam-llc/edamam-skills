@@ -39,8 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install Claude Code
@@ -72,10 +72,9 @@ jobs:
     name: GitHub Copilot CLI
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install Copilot CLI
@@ -107,8 +106,8 @@ jobs:
     timeout-minutes: 15
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install Gemini CLI
@@ -121,8 +120,11 @@ jobs:
         env:
           HOME: /tmp/gemini-home
         run: |
-          mkdir -p "$HOME"
-          gemini extensions install "$GITHUB_WORKSPACE" --consent </dev/null
+          # Gemini asks whether to trust a local folder before installing from it. This home is
+          # throwaway, so switch folder trust off; `yes` answers the prompt if the setting is ignored.
+          mkdir -p "$HOME/.gemini"
+          echo '{"security": {"folderTrust": {"enabled": false}}}' > "$HOME/.gemini/settings.json"
+          yes | gemini extensions install "$GITHUB_WORKSPACE" --consent
           out=$(gemini extensions list); echo "$out"; grep -q edamam <<<"$out"
           out=$(gemini skills list); echo "$out"; grep -q edamam-barcode-lookup <<<"$out"
       - name: README MCP setup
@@ -141,8 +143,8 @@ jobs:
     env:
       HERMES_HOME: /tmp/hermes-home
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       - name: Install Hermes Agent
         run: |
           version="$HERMES_VERSION"
@@ -153,7 +155,14 @@ jobs:
               | sed 's#.*refs/tags/##' | grep -E '^v[0-9]{1,3}\.[0-9]+\.[0-9]+$' | head -1)
           fi
           echo "Installing Hermes Agent $version"
-          uv tool install --python 3.14 "git+https://github.com/NousResearch/hermes-agent@$version"
+          src="$RUNNER_TEMP/hermes-agent"
+          git clone --depth 1 --branch "$version" https://github.com/NousResearch/hermes-agent.git "$src"
+          # Hermes pins conflicting versions (e.g. Pillow) and settles them with [tool.uv]
+          # override-dependencies, which `uv tool install` ignores for the package it installs.
+          # Pass that version's overrides explicitly so it resolves the way Hermes's installer does.
+          python3 -c 'import sys, tomllib; print("\n".join(tomllib.load(open(sys.argv[1], "rb"))["tool"]["uv"].get("override-dependencies", [])))' \
+            "$src/pyproject.toml" > "$RUNNER_TEMP/hermes-overrides.txt"
+          uv tool install --python 3.14 --overrides "$RUNNER_TEMP/hermes-overrides.txt" "$src"
           mkdir -p "$HERMES_HOME"
       - name: Validate the plugin
         run: hermes plugins validate .
@@ -188,7 +197,7 @@ jobs:
     env:
       AGY_CLI_DISABLE_AUTO_UPDATE: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # HOME is set per step (not per job) so actions/checkout keeps the runner's own home
       - name: Install Antigravity CLI (latest; the installer has no version pinning)
         env:
@@ -229,7 +238,7 @@ jobs:
     env:
       GROK_HOME: /tmp/grok-home
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the grok CLI (latest)
         run: |
           curl -fsSL https://x.ai/cli/install.sh | bash
@@ -239,12 +248,31 @@ jobs:
           grok --version </dev/null
           grok plugin validate . </dev/null
       - name: Install the plugin
-        # the documented terminal-app install: a plugin folder under the Grok home's plugins/
+        # The install syntax isn't documented, so this step also reports what works.
         run: |
+          echo "== grok plugin install --help"; grok plugin install --help </dev/null || true
+          echo "== grok plugin marketplace add --help"; grok plugin marketplace add --help </dev/null || true
+          cd /tmp # away from this repo, so only the installed plugin is discovered
+
+          # 1. The README's terminal-app method: a plugin folder under the Grok home's plugins/
           mkdir -p "$GROK_HOME/plugins"
           cp -R "$GITHUB_WORKSPACE" "$GROK_HOME/plugins/edamam"
-          cd /tmp # away from this repo, so only the installed plugin is discovered
-          out=$(grok plugin list </dev/null); echo "$out"; grep -q edamam <<<"$out"
+          out=$(grok inspect --json </dev/null); echo "$out"
+          if grep -q edamam-barcode-lookup <<<"$out"; then
+            echo "::notice::Grok loads the skill from a plugin folder under its home (README method works)"
+          else
+            echo "::warning::Grok ignores a plugin folder under its home; the README's terminal-app install needs changing"
+            rm -rf "$GROK_HOME/plugins/edamam"
+            # 2. The install command: this repo as a marketplace, else the folder itself
+            if grok plugin marketplace add "$GITHUB_WORKSPACE" </dev/null && grok plugin install edamam@edamam </dev/null; then
+              echo "::notice::grok plugin marketplace add <repo> + grok plugin install edamam@edamam works"
+            else
+              grok plugin install "$GITHUB_WORKSPACE" </dev/null
+              echo "::notice::grok plugin install <folder> works"
+            fi
+          fi
+
+          out=$(grok plugin list </dev/null); echo "$out"
           out=$(grok inspect --json </dev/null); echo "$out"; grep -q edamam-barcode-lookup <<<"$out"
       - name: Report MCP servers the plugin brings along
         # Grok also reads Claude Code plugins. If it loads this plugin's .mcp.json, users get an
@@ -271,8 +299,8 @@ jobs:
     env:
       CODEX_HOME: /tmp/codex-home
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install Codex CLI
