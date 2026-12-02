@@ -291,6 +291,19 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 Claude plugin directory scans every file in this repo and rejects packages that read credentials
 from the user's machine.
 
+Every pull request runs [`.github/workflows/validate.yml`](.github/workflows/validate.yml), which
+enforces these rules. It's CI only and never ships to users: it downloads the official Agent
+Plugins and Antigravity manifest schemas, installs Claude Code and Hermes Agent on the GitHub
+runner, and runs their plugin validators. To run the main check locally:
+
+```bash
+mkdir -p /tmp/schemas
+curl -fsSL https://agent-plugins.org/schemas/1.0.0/plugin.schema.json -o /tmp/schemas/agent-plugins.schema.json
+curl -fsSL https://antigravity.google/schemas/v1/plugin.json -o /tmp/schemas/antigravity.schema.json
+pip install jsonschema
+python .github/scripts/check_packaging.py --schemas /tmp/schemas
+```
+
 ## License
 
 This skill is licensed under Apache 2.0. It requires access to the Edamam MCP, which is governed separately by the [Edamam Terms of Service](https://www.edamam.com/terms/api/).

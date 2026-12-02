@@ -1,0 +1,52 @@
+# Static checks for every platform's packaging. No credentials or AI model
+# access needed. Shell variables only: the packaging check rejects dollar-brace
+# placeholders in every tracked file, workflow expressions included.
+name: Validate packaging
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  packaging:
+    name: Manifests, credentials and skills
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jsonschema==4.26.0
+      - name: Download official manifest schemas
+        run: |
+          mkdir -p "$RUNNER_TEMP/schemas"
+          curl -fsSL https://agent-plugins.org/schemas/1.0.0/plugin.schema.json -o "$RUNNER_TEMP/schemas/agent-plugins.schema.json"
+          curl -fsSL https://antigravity.google/schemas/v1/plugin.json -o "$RUNNER_TEMP/schemas/antigravity.schema.json"
+      - run: python .github/scripts/check_packaging.py --schemas "$RUNNER_TEMP/schemas"
+
+  claude:
+    name: Claude plugin directory checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install -g @anthropic-ai/claude-code@2.1.311
+      - run: claude plugin validate . --profile directory --strict
+
+  hermes:
+    name: Hermes Agent Plugins check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv tool install --python 3.14 "git+https://github.com/NousResearch/hermes-agent@v0.22.7"
+      - name: Validate with an isolated Hermes home
+        run: |
+          export HERMES_HOME="$RUNNER_TEMP/hermes"
+          hermes plugins validate .
