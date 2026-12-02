@@ -2,9 +2,9 @@
 
 Portable **agent skills** for [Edamam](https://www.edamam.com)'s food & nutrition services, shipped
 as a monorepo. Skills follow the [Agent Skills open standard](https://agentskills.io), so the same
-top-level [`skills/`](skills/) library works across Claude Code, GitHub Copilot, Kiro, Grok Build
-(formerly Cursor), Antigravity, Gemini CLI, Hermes Agent, and other compatible agents. They fetch
-data through Edamam's hosted **MCP server**.
+top-level [`skills/`](skills/) library works across Claude Code, GitHub Copilot, OpenAI Codex and
+ChatGPT, Kiro, Grok Build (formerly Cursor), Antigravity, Gemini CLI, Hermes Agent, and other
+compatible agents. They fetch data through Edamam's hosted **MCP server**.
 
 Packaging is thin: the repo is simultaneously a Claude Code **plugin marketplace**, an
 [Agent Plugins](https://agent-plugins.org) package, a Grok Build plugin, an Antigravity plugin, and
@@ -25,6 +25,7 @@ Lookups send the barcode digits and your Edamam API key to `https://mcp.edamam.c
 | --- | --- | --- |
 | [Claude Code](#claude-code--plugin-recommended) | skills + MCP | configured by the plugin; you enter your credentials in a secure prompt |
 | [GitHub Copilot (CLI & VS Code)](#github-copilot-cli--vs-code--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [OpenAI Codex & ChatGPT](#openai-codex--chatgpt--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Kiro](#kiro--power) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Grok Build (formerly Cursor)](#grok-build-formerly-cursor--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Antigravity CLI](#antigravity-cli--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
@@ -80,6 +81,23 @@ copilot plugin install edamam-llc/edamam-skills
 **VS Code:** run **Chat: Install Plugin from Source** from the Command Palette and enter
 `https://github.com/edamam-llc/edamam-skills`. VS Code also picks up plugins you've already
 installed with the Copilot CLI.
+
+### OpenAI Codex & ChatGPT — plugin
+
+Codex and ChatGPT install this repo as an [Agent Plugins](https://agent-plugins.org) package,
+listed in the repo's plugin marketplace (`.agents/plugins/marketplace.json`).
+
+**Codex CLI:** add the marketplace, then install the plugin from the plugin browser:
+
+```
+codex plugin marketplace add edamam-llc/edamam-skills
+```
+
+Start `codex`, type `/plugins`, and install **Edamam**. Start a new session before using it.
+
+**ChatGPT workspaces:** a workspace admin can import this repo in the Admin Console under **Plugins
+→ Add → Import marketplace**, with the repository `https://github.com/edamam-llc/edamam-skills` and
+an empty path. Members then install **Edamam** from the Plugins directory.
 
 ### Kiro — power
 
@@ -200,6 +218,17 @@ copilot mcp add --transport http \
 This writes the server to `~/.copilot/mcp-config.json`. In VS Code you can do the same with
 **MCP: Add Server** → **Copilot Global**.
 
+#### OpenAI Codex & ChatGPT
+
+Add the server to `~/.codex/config.toml`. The Codex CLI, its IDE extension and the ChatGPT desktop
+app all share this file:
+
+```toml
+[mcp_servers.edamam-food]
+url = "https://mcp.edamam.com/mcp/food"
+http_headers = { "Authorization" = "Bearer <APP_ID>:<APP_KEY>" }
+```
+
 #### Kiro
 
 Add the server to `~/.kiro/settings/mcp.json` (create the file if it doesn't exist):
@@ -296,6 +325,7 @@ Fully restart your agent so it picks up the server, then check that `edamam-food
 | Claude Code | `/mcp` |
 | GitHub Copilot CLI | `/mcp`, or `copilot mcp list` from your shell |
 | VS Code | Chat → **Open Customizations** → **MCP Servers** |
+| OpenAI Codex | `/mcp`, or `codex mcp list` from your shell |
 | Kiro | the **MCP servers** tab in the Kiro panel |
 | Grok Build (terminal app) | `/mcps`, or `grok mcp list` from your shell |
 | Antigravity CLI | `/mcp` |
@@ -325,7 +355,8 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 | File | Platform |
 | --- | --- |
 | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.mcp.json` | Claude Code |
-| `plugin.json` | Agent Plugins (GitHub Copilot, Kiro, Hermes) |
+| `plugin.json` | Agent Plugins (GitHub Copilot, OpenAI Codex & ChatGPT, Kiro, Hermes) |
+| `.agents/plugins/marketplace.json` | OpenAI Codex & ChatGPT marketplace |
 | `.cursor-plugin/plugin.json`, `.cursor-plugin/marketplace.json` | Grok Build (formerly Cursor) |
 | `.antigravity-plugin/plugin.json` | Antigravity |
 | `gemini-extension.json` | Gemini CLI |
@@ -341,9 +372,9 @@ to users, and they need no credentials:
 - [`validate.yml`](.github/workflows/validate.yml) enforces the rules above: it downloads the
   official Agent Plugins and Antigravity manifest schemas, checks every manifest, keeps their
   versions in sync, and requires a version bump when `skills/` or `.mcp.json` change.
-- [`clients.yml`](.github/workflows/clients.yml) installs Claude Code, GitHub Copilot CLI, Gemini
-  CLI, Hermes Agent, Antigravity CLI and Grok Build's `grok` CLI on the GitHub runner, installs this
-  plugin into each one,
+- [`clients.yml`](.github/workflows/clients.yml) installs Claude Code, GitHub Copilot CLI, OpenAI
+  Codex CLI, Gemini CLI, Hermes Agent, Antigravity CLI and Grok Build's `grok` CLI on the GitHub
+  runner, installs this plugin into each one,
   checks the skill is found, and runs this README's MCP setup with a fake key. Pull requests use
   pinned versions; the weekly run uses each client's latest release. Kiro has no command-line
   install, so check it by hand before a release.

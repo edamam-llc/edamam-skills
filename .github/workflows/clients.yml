@@ -27,6 +27,7 @@ permissions:
 env:
   CLAUDE_CODE_VERSION: 2.1.311
   COPILOT_CLI_VERSION: 1.0.119
+  CODEX_CLI_VERSION: 0.173.0
   GEMINI_CLI_VERSION: 0.72.0
   HERMES_VERSION: v0.22.7
   MCP_URL: https://mcp.edamam.com/mcp/food
@@ -261,3 +262,50 @@ jobs:
           cat "$GROK_HOME/config.toml"
           grep -qF "$MCP_URL" "$GROK_HOME/config.toml"
           grep -qF "$FAKE_AUTH" "$GROK_HOME/config.toml"
+
+  codex:
+    name: OpenAI Codex CLI (trial)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true # unproven on runners: non-interactive plugin install, sign-in, root marketplace entry
+    env:
+      CODEX_HOME: /tmp/codex-home
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Codex CLI
+        run: |
+          version="$CODEX_CLI_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then version=latest; fi
+          npm install -g "@openai/codex@$version"
+          codex --version
+          mkdir -p "$CODEX_HOME" # Codex requires CODEX_HOME to exist
+      - name: Add the marketplace
+        run: |
+          codex plugin marketplace add "$GITHUB_WORKSPACE" </dev/null
+          out=$(codex plugin marketplace list </dev/null); echo "$out"; grep -q edamam <<<"$out"
+      - name: Install the plugin
+        run: |
+          cd /tmp # away from this repo, so only the installed plugin is discovered
+          out=$(codex plugin add edamam@edamam --json </dev/null); echo "$out"
+          out=$(codex plugin list --json </dev/null); echo "$out"; grep -q edamam <<<"$out"
+          test -n "$(find "$CODEX_HOME" "$HOME/.codex" -path '*/skills/edamam-barcode-lookup/SKILL.md' 2>/dev/null)"
+      - name: Report MCP servers the plugin brings along
+        # Codex accepts Claude-compatible plugins too. If it loads this plugin's .mcp.json, users get
+        # an edamam-food server whose user_config credential Codex can't fill in.
+        run: |
+          cd /tmp
+          out=$(codex mcp list --json </dev/null); echo "$out"
+          if grep -q edamam-food <<<"$out"; then
+            echo "::warning::Codex loaded edamam-food from the plugin's Claude config before any MCP setup"
+          fi
+      - name: README MCP setup
+        run: |
+          cd /tmp
+          printf '[mcp_servers.edamam-food]\nurl = "%s"\nhttp_headers = { "Authorization" = "%s" }\n' \
+            "$MCP_URL" "$FAKE_AUTH" >> "$CODEX_HOME/config.toml"
+          out=$(codex mcp get edamam-food --json </dev/null); echo "$out"
+          grep -qF "$MCP_URL" <<<"$out"
+          grep -qF "$FAKE_AUTH" <<<"$out"
