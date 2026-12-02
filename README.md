@@ -107,15 +107,18 @@ Add Custom Power → Import power from a repository URL**, enter
 
 ### Grok Build (formerly Cursor) — plugin
 
-Grok Build installs this repo as a Grok Build plugin (`.cursor-plugin/`).
-
-**Desktop app:** open **Customize** in the sidebar, choose **From GitHub Repository**, and enter
-`https://github.com/edamam-llc/edamam-skills`.
-
 **Terminal app (`grok`):** install the plugin, and confirm when asked to trust it:
 
 ```bash
 grok plugin install edamam-llc/edamam-skills
+```
+
+**Desktop app:** importing this repo with **From GitHub Repository** doesn't work yet. Add the skill
+directly instead; Grok Build's desktop and terminal apps both load skills from `~/.agents/skills/`:
+
+```bash
+git clone https://github.com/edamam-llc/edamam-skills.git
+mkdir -p ~/.agents/skills && cp -R edamam-skills/skills/edamam-barcode-lookup ~/.agents/skills/
 ```
 
 ### Antigravity CLI — plugin

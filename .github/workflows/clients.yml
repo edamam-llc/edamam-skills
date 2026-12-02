@@ -110,7 +110,6 @@ jobs:
     name: Gemini CLI
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -213,10 +212,9 @@ jobs:
           out=$(hermes mcp list); echo "$out"; grep -q edamam-food <<<"$out"
 
   antigravity:
-    name: Antigravity CLI (trial)
+    name: Antigravity CLI
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true # undocumented: sign-in, first-run setup and keyring behaviour on runners
     env:
       AGY_CLI_DISABLE_AUTO_UPDATE: "true"
     steps:
@@ -313,42 +311,61 @@ jobs:
           fi
           out=$(grok plugin details edamam </dev/null 2>&1) || true; echo "$out"
           echo "::notice::grok plugin details: $(tr '\n' ' ' <<<"$out" | cut -c1-1500)"
-      - name: Why marketplace add rejects this repo (diagnostic)
-        # The desktop app's GitHub import reads .cursor-plugin/marketplace.json. This repo's entry
-        # points at the repo root; check whether a plugin in a subfolder is accepted instead.
+      - name: Which marketplace entry grok accepts (diagnostic)
+        # The desktop app's GitHub import reads .cursor-plugin/marketplace.json. grok rejects this
+        # repo's entry ("./", the repo root) but accepts the plugin from a subfolder. Try other ways
+        # of writing a root entry, each in its own copy of the repo under its own marketplace name.
         continue-on-error: true
         run: |
           trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
           cd /tmp
-          out=$(grok plugin marketplace add "$GITHUB_WORKSPACE" </dev/null 2>&1) || true
-          echo "$out"
-          echo "::notice::marketplace add (root entry): $(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-500)"
-          mkt=/tmp/subfolder-marketplace
+          mkt=/tmp/subfolder-marketplace # known to work: the control
           mkdir -p "$mkt/.cursor-plugin" "$mkt/plugins"
           cp -R "$GITHUB_WORKSPACE" "$mkt/plugins/edamam"
-          jq '.plugins[0].source = "./plugins/edamam"' "$GITHUB_WORKSPACE/.cursor-plugin/marketplace.json" \
+          jq '.name = "control" | .plugins[0].source = "./plugins/edamam"' "$GITHUB_WORKSPACE/.cursor-plugin/marketplace.json" \
             > "$mkt/.cursor-plugin/marketplace.json"
           git -C "$mkt" init -q && git -C "$mkt" add -A && git -C "$mkt" -c user.name=ci -c user.email=ci@example.com commit -qm test
           out=$(grok plugin marketplace add "$mkt" </dev/null 2>&1) || true
           echo "$out"
-          echo "::notice::marketplace add (subfolder entry): $(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-500)"
+          echo "::notice::marketplace add, control (subfolder): $(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
+          i=0
+          while IFS= read -r src; do
+            i=$((i + 1))
+            dir="/tmp/root-variant-$i"
+            cp -R "$GITHUB_WORKSPACE" "$dir"
+            jq --argjson src "$src" --arg name "variant-$i" '.name = $name | .plugins[0].source = $src' \
+              "$GITHUB_WORKSPACE/.cursor-plugin/marketplace.json" > "$dir/.cursor-plugin/marketplace.json"
+            git -C "$dir" add -A && git -C "$dir" -c user.name=ci -c user.email=ci@example.com commit -qm "variant $i"
+            out=$(grok plugin marketplace add "$dir" </dev/null 2>&1) || true
+            echo "== source $src"; echo "$out"
+            echo "::notice::marketplace add, source $src: $(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
+          done <<'VARIANTS'
+          "./"
+          "."
+          {"path": "."}
+          "https://github.com/edamam-llc/edamam-skills.git"
+          {"source": "github", "repo": "edamam-llc/edamam-skills"}
+          {"source": "url", "url": "https://github.com/edamam-llc/edamam-skills.git"}
+          VARIANTS
       - name: README MCP setup
         run: |
           trap 'echo "::error::Failed: $BASH_COMMAND"' ERR # name the failing command; logs need a sign-in
           cd /tmp
           grok mcp add --transport http edamam-food "$MCP_URL" --header "Authorization: $FAKE_AUTH" </dev/null
           cat "$GROK_HOME/config.toml"
-          # does the user's edamam-food replace the plugin's, or sit next to it?
+          # does the user's edamam-food replace the plugin's, or sit next to it? `grok mcp list`
+          # shows only the user's servers, so ask `grok inspect`, which lists every source.
           list=$(grok mcp list --json </dev/null); echo "$list"
-          echo "::notice::grok mcp list (plugin + user): $(tr '\n' ' ' <<<"$list" | cut -c1-1500)"
+          servers=$(jq -c '[.mcpServers[] | select(.name | test("edamam")) | {name, source: .source.type, target}]' \
+            <<<"$(grok inspect --json </dev/null)")
+          echo "::notice::edamam MCP servers grok knows after the README setup: $servers"
           grep -qF "$MCP_URL" "$GROK_HOME/config.toml"
           grep -qF "$FAKE_AUTH" "$GROK_HOME/config.toml"
 
   codex:
-    name: OpenAI Codex CLI (trial)
+    name: OpenAI Codex CLI
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true # unproven on runners: non-interactive plugin install, sign-in, root marketplace entry
     env:
       CODEX_HOME: /tmp/codex-home
     steps:
