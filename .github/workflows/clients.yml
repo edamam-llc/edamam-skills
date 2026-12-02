@@ -126,8 +126,10 @@ jobs:
           mkdir -p "$HOME/.gemini"
           echo '{"security": {"folderTrust": {"enabled": false}}}' > "$HOME/.gemini/settings.json"
           printf 'y\n' | gemini extensions install "$GITHUB_WORKSPACE" --consent
-          out=$(gemini extensions list); echo "$out"; grep -q edamam <<<"$out"
-          out=$(gemini skills list); echo "$out"; grep -q edamam-barcode-lookup <<<"$out"
+          # the extension list shows each extension's agent skills
+          out=$(gemini extensions list); echo "$out"
+          grep -q 'edamam (' <<<"$out"
+          grep -q edamam-barcode-lookup <<<"$out"
       - name: README MCP setup
         env:
           HOME: /tmp/gemini-home
