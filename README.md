@@ -2,13 +2,13 @@
 
 Portable **agent skills** for [Edamam](https://www.edamam.com)'s food & nutrition services, shipped
 as a monorepo. Skills follow the [Agent Skills open standard](https://agentskills.io), so the same
-top-level [`skills/`](skills/) library works across Claude Code, GitHub Copilot, Kiro, Antigravity,
-Gemini CLI, Hermes Agent, and other compatible agents. They fetch data through Edamam's hosted
-**MCP server**.
+top-level [`skills/`](skills/) library works across Claude Code, GitHub Copilot, OpenAI Codex and
+ChatGPT, Kiro, Grok Build (formerly Cursor), Antigravity, Gemini CLI, Hermes Agent, and other
+compatible agents. They fetch data through Edamam's hosted **MCP server**.
 
 Packaging is thin: the repo is simultaneously a Claude Code **plugin marketplace**, an
-[Agent Plugins](https://agent-plugins.org) package, an Antigravity plugin, and a Gemini CLI
-**extension**, all wrapping the one shared `skills/` folder.
+[Agent Plugins](https://agent-plugins.org) package, a Grok Build plugin, an Antigravity plugin, and
+a Gemini CLI **extension**, all wrapping the one shared `skills/` folder.
 
 ## Skills
 
@@ -25,7 +25,9 @@ Lookups send the barcode digits and your Edamam API key to `https://mcp.edamam.c
 | --- | --- | --- |
 | [Claude Code](#claude-code--plugin-recommended) | skills + MCP | configured by the plugin; you enter your credentials in a secure prompt |
 | [GitHub Copilot (CLI & VS Code)](#github-copilot-cli--vs-code--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [OpenAI Codex & ChatGPT](#openai-codex--chatgpt--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Kiro](#kiro--power) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [Grok Build (formerly Cursor)](#grok-build-formerly-cursor--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Antigravity CLI](#antigravity-cli--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Gemini CLI](#gemini-cli--extension) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Hermes Agent](#hermes-agent--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
@@ -80,11 +82,44 @@ copilot plugin install edamam-llc/edamam-skills
 `https://github.com/edamam-llc/edamam-skills`. VS Code also picks up plugins you've already
 installed with the Copilot CLI.
 
+### OpenAI Codex & ChatGPT — plugin
+
+Codex and ChatGPT install this repo as an [Agent Plugins](https://agent-plugins.org) package,
+listed in the repo's plugin marketplace (`.agents/plugins/marketplace.json`).
+
+**Codex CLI:** add the marketplace, then install the plugin from the plugin browser:
+
+```
+codex plugin marketplace add edamam-llc/edamam-skills
+```
+
+Start `codex`, type `/plugins`, and install **Edamam**. Start a new session before using it.
+
+**ChatGPT workspaces:** a workspace admin can import this repo in the Admin Console under **Plugins
+→ Add → Import marketplace**, with the repository `https://github.com/edamam-llc/edamam-skills` and
+an empty path. Members then install **Edamam** from the Plugins directory.
+
 ### Kiro — power
 
 Kiro installs this repo as a **power** (Agent Plugins format). In the Kiro panel, open **Powers →
 Add Custom Power → Import power from a repository URL**, enter
 `https://github.com/edamam-llc/edamam-skills`, and click **Install**.
+
+### Grok Build (formerly Cursor) — plugin
+
+**Terminal app (`grok`):** install the plugin, and confirm when asked to trust it:
+
+```bash
+grok plugin install edamam-llc/edamam-skills
+```
+
+**Desktop app:** importing this repo with **From GitHub Repository** doesn't work yet. Add the skill
+directly instead; Grok Build's desktop and terminal apps both load skills from `~/.agents/skills/`:
+
+```bash
+git clone https://github.com/edamam-llc/edamam-skills.git
+mkdir -p ~/.agents/skills && cp -R edamam-skills/skills/edamam-barcode-lookup ~/.agents/skills/
+```
 
 ### Antigravity CLI — plugin
 
@@ -184,6 +219,17 @@ copilot mcp add --transport http \
 This writes the server to `~/.copilot/mcp-config.json`. In VS Code you can do the same with
 **MCP: Add Server** → **Copilot Global**.
 
+#### OpenAI Codex & ChatGPT
+
+Add the server to `~/.codex/config.toml`. The Codex CLI, its IDE extension and the ChatGPT desktop
+app all share this file:
+
+```toml
+[mcp_servers.edamam-food]
+url = "https://mcp.edamam.com/mcp/food"
+http_headers = { "Authorization" = "Bearer <APP_ID>:<APP_KEY>" }
+```
+
 #### Kiro
 
 Add the server to `~/.kiro/settings/mcp.json` (create the file if it doesn't exist):
@@ -200,6 +246,35 @@ Add the server to `~/.kiro/settings/mcp.json` (create the file if it doesn't exi
   }
 }
 ```
+
+#### Grok Build (formerly Cursor)
+
+**Desktop app:** add the server to `~/.cursor/mcp.json` (create the file if it doesn't exist):
+
+```json
+{
+  "mcpServers": {
+    "edamam-food": {
+      "url": "https://mcp.edamam.com/mcp/food",
+      "headers": {
+        "Authorization": "Bearer <APP_ID>:<APP_KEY>"
+      }
+    }
+  }
+}
+```
+
+**Terminal app (`grok`):**
+
+```bash
+grok mcp add --transport http edamam-food https://mcp.edamam.com/mcp/food \
+  --header "Authorization: Bearer <APP_ID>:<APP_KEY>"
+```
+
+This writes the server to `~/.grok/config.toml`.
+
+**Keep the name `edamam-food`** in both apps. Grok Build also reads this plugin's Claude Code
+config, which brings an `edamam-food` server Grok can't sign in to; yours replaces it by name.
 
 #### Antigravity CLI
 
@@ -254,7 +329,9 @@ Fully restart your agent so it picks up the server, then check that `edamam-food
 | Claude Code | `/mcp` |
 | GitHub Copilot CLI | `/mcp`, or `copilot mcp list` from your shell |
 | VS Code | Chat → **Open Customizations** → **MCP Servers** |
+| OpenAI Codex | `/mcp`, or `codex mcp list` from your shell |
 | Kiro | the **MCP servers** tab in the Kiro panel |
+| Grok Build (terminal app) | `/mcps`, or `grok mcp list` from your shell |
 | Antigravity CLI | `/mcp` |
 | Gemini CLI | `/mcp`, or `gemini mcp list` from your shell |
 | Hermes Agent | `hermes mcp list` (after config changes, `/reload mcp` in a session) |
@@ -282,7 +359,9 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 | File | Platform |
 | --- | --- |
 | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.mcp.json` | Claude Code |
-| `plugin.json` | Agent Plugins (GitHub Copilot, Kiro, Hermes) |
+| `plugin.json` | Agent Plugins (GitHub Copilot, OpenAI Codex & ChatGPT, Kiro, Hermes) |
+| `.agents/plugins/marketplace.json` | OpenAI Codex & ChatGPT marketplace |
+| `.cursor-plugin/plugin.json` | Grok Build (formerly Cursor) |
 | `.antigravity-plugin/plugin.json` | Antigravity |
 | `gemini-extension.json` | Gemini CLI |
 
@@ -290,6 +369,24 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 `${user_config.*}`). Don't add MCP servers or credential references to the other manifests: the
 Claude plugin directory scans every file in this repo and rejects packages that read credentials
 from the user's machine.
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request, on `main`, and
+weekly. It calls the reusable workflows in
+[edamam-skills-ci](https://github.com/edamam-llc/edamam-skills-ci), which keeps all CI scripts out of
+this repo: plugin directories and clients scan every file here, and some refuse or block scripts.
+They need no credentials:
+
+- **Packaging** enforces the rules above: every manifest is checked (against the official Agent
+  Plugins and Antigravity schemas where they exist), their versions stay in sync, and a change to
+  `skills/` or `.mcp.json` needs a version bump.
+- **Client compatibility** installs Claude Code, GitHub Copilot CLI, OpenAI Codex CLI, Gemini CLI,
+  Hermes Agent, Antigravity CLI and Grok Build's `grok` CLI, installs this plugin into each one,
+  checks the skill is found, and runs this README's MCP setup with a fake key. Pull requests use
+  pinned versions; the weekly run uses each client's latest release. Kiro has no command-line
+  install, so check it by hand before a release.
+
+To run the packaging check locally, see the
+[edamam-skills-ci README](https://github.com/edamam-llc/edamam-skills-ci#packagingyml).
 
 ## License
 

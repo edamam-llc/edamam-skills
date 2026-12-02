@@ -10,5 +10,21 @@
   "homepage": "https://github.com/edamam-llc/edamam-skills",
   "repository": "https://github.com/edamam-llc/edamam-skills",
   "license": "Apache-2.0",
-  "keywords": ["nutrition", "food", "barcode", "upc", "ean", "edamam"]
+  "keywords": ["nutrition", "food", "barcode", "upc", "ean", "edamam"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Edamam",
+        "shortDescription": "Nutrition facts by barcode",
+        "longDescription": "Look up calories, macros, and full nutrition for packaged food by its barcode (UPC/EAN), using Edamam's food database. Connect the Edamam MCP server with your own Edamam API key first; see the README.",
+        "developerName": "Edamam",
+        "category": "Productivity",
+        "websiteURL": "https://www.edamam.com",
+        "privacyPolicyURL": "https://www.edamam.com/privacy/",
+        "defaultPrompt": ["Look up this barcode: 049000042566"],
+        "logo": "./logo.png",
+        "composerIcon": "./logo.png"
+      }
+    }
+  }
 }
