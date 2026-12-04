@@ -3,8 +3,8 @@
 Portable **agent skills** for [Edamam](https://www.edamam.com)'s food & nutrition services, shipped
 as a monorepo. Skills follow the [Agent Skills open standard](https://agentskills.io), so the same
 top-level [`skills/`](skills/) library works across Claude Code, GitHub Copilot, OpenAI Codex and
-ChatGPT, Kiro, Grok Build (formerly Cursor), Antigravity, Gemini CLI, Hermes Agent, and other
-compatible agents. They fetch data through Edamam's hosted **MCP server**.
+ChatGPT, Kiro, Grok Build (formerly Cursor), Antigravity, Gemini CLI, Hermes Agent, OpenClaw, and
+other compatible agents. They fetch data through Edamam's hosted **MCP server**.
 
 Packaging is thin: the repo is simultaneously a Claude Code **plugin marketplace**, an
 [Agent Plugins](https://agent-plugins.org) package, a Grok Build plugin, an Antigravity plugin, and
@@ -31,6 +31,7 @@ Lookups send the barcode digits and your Edamam API key to `https://mcp.edamam.c
 | [Antigravity CLI](#antigravity-cli--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Gemini CLI](#gemini-cli--extension) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 | [Hermes Agent](#hermes-agent--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
+| [OpenClaw](#openclaw--plugin) | skills | [connect it yourself](#2-connect-the-edamam-mcp) |
 
 Only Claude Code lets a plugin prompt for and securely store an API key for its MCP server. On the
 other agents the plugin installs the skills, and you add the Edamam MCP to your own agent settings
@@ -158,6 +159,19 @@ hermes plugins enable edamam
 
 Portable plugins install **disabled**, so the `enable` step is required. The skill then loads as
 `edamam:edamam-barcode-lookup`.
+
+### OpenClaw — plugin
+
+OpenClaw installs this repo through its Claude Code marketplace. Confirm when it asks whether to
+trust the source, then enable the plugin, which installs **disabled**:
+
+```
+openclaw plugins install edamam --marketplace edamam-llc/edamam-skills
+openclaw plugins enable edamam
+```
+
+Restart the OpenClaw Gateway to load it. Installing straight from the Git repository
+(`openclaw plugins install git:github.com/...`) doesn't work: OpenClaw expects an npm package there.
 
 ## Setup: connect Edamam (one-time)
 
@@ -315,6 +329,19 @@ mcp_servers:
       Authorization: "Bearer <APP_ID>:<APP_KEY>"
 ```
 
+#### OpenClaw
+
+```bash
+openclaw mcp add edamam-food --url https://mcp.edamam.com/mcp/food --transport streamable-http \
+  --header "Authorization=Bearer <APP_ID>:<APP_KEY>"
+```
+
+This writes the server to `~/.openclaw/openclaw.json`. Note the `=` after `Authorization`, and keep
+`--transport streamable-http`: without it OpenClaw uses the older SSE transport.
+
+**Keep the name `edamam-food`.** OpenClaw also reads this plugin's Claude Code config, which brings
+an `edamam-food` server OpenClaw can't sign in to; yours replaces it by name.
+
 > **Enter your codes in the secure prompt (or config), never in a chat.** The config files above
 > hold your key in plain text, so keep them private and out of version control. If you ever paste a
 > key into a chat, treat it as compromised and rotate it in the Edamam dashboard.
@@ -335,6 +362,7 @@ Fully restart your agent so it picks up the server, then check that `edamam-food
 | Antigravity CLI | `/mcp` |
 | Gemini CLI | `/mcp`, or `gemini mcp list` from your shell |
 | Hermes Agent | `hermes mcp list` (after config changes, `/reload mcp` in a session) |
+| OpenClaw | `openclaw mcp probe edamam-food` (after config changes, `openclaw mcp reload`) |
 
 If it errors, the most common cause is a typo in the codes or a missing colon between `<APP_ID>` and
 `<APP_KEY>`. Re-check step 2.
@@ -361,7 +389,7 @@ Each platform has its own small manifest; keep their `version` fields in sync:
 | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.mcp.json` | Claude Code |
 | `plugin.json` | Agent Plugins (GitHub Copilot, OpenAI Codex & ChatGPT, Kiro, Hermes) |
 | `.agents/plugins/marketplace.json` | OpenAI Codex & ChatGPT marketplace |
-| `.cursor-plugin/plugin.json` | Grok Build (formerly Cursor) |
+| `.cursor-plugin/plugin.json` | Grok Build (formerly Cursor), OpenClaw (installed through the Claude marketplace) |
 | `.antigravity-plugin/plugin.json` | Antigravity |
 | `gemini-extension.json` | Gemini CLI |
 
@@ -380,10 +408,10 @@ They need no credentials:
   Plugins and Antigravity schemas where they exist), their versions stay in sync, and a change to
   `skills/` or `.mcp.json` needs a version bump.
 - **Client compatibility** installs Claude Code, GitHub Copilot CLI, OpenAI Codex CLI, Gemini CLI,
-  Hermes Agent, Antigravity CLI and Grok Build's `grok` CLI, installs this plugin into each one,
-  checks the skill is found, and runs this README's MCP setup with a fake key. Pull requests use
-  pinned versions; the weekly run uses each client's latest release. Kiro has no command-line
-  install, so check it by hand before a release.
+  Hermes Agent, Antigravity CLI, Grok Build's `grok` CLI and OpenClaw, installs this plugin into
+  each one, checks the skill is found, and runs this README's MCP setup with a fake key. Pull
+  requests use pinned versions; the weekly run uses each client's latest release. Kiro has no
+  command-line install, so check it by hand before a release.
 
 To run the packaging check locally, see the
 [edamam-skills-ci README](https://github.com/edamam-llc/edamam-skills-ci#packagingyml).
